@@ -624,8 +624,7 @@ def nerd_card(args, data):
                            html.Span(utilities.format_time_change(value), className='ao-nerd-val')], className='ao-nerd-time')
                  for name, value in effects.items()]
 
-    figures = [("Variability index", f"{args.power_weighted_w / max(args.power_avg_w, 1):.2f}", "weighted / average"),
-               ("Power to weight", f"{args.power_avg_w / args.weight:.2f}", "W/kg, system")]
+    figures = [("Variability index", f"{args.power_weighted_w / max(args.power_avg_w, 1):.2f}", "weighted / average")]
     if track.has('air_density_kgm3'):
         figures.append(("Air density", f"{np.average(track['air_density_kgm3'], weights=dt):.3f}", "kg/m³, mean"))
     if track.has('yaw_angle_deg'):
@@ -856,10 +855,14 @@ ROLLING_RESISTANCE_URL = 'https://www.bicyclerollingresistance.com/'
 
 
 def rolling_resistance_hint(rr_type):
-    if rr_type == "Prr":  # Prr values come from the tire tests of bicyclerollingresistance.com
-        link = html.A("bicyclerollingresistance.com", href=ROLLING_RESISTANCE_URL, target='_blank', rel='noopener noreferrer')
-        return ["Tire test values from ", link, ": ≤12 W fast, 12–20 W medium, ≥20 W slow"]
+    if rr_type == "Prr":  # Prr values come from the tire tests of bicyclerollingresistance.com (link below the field)
+        return "Tire test values: ≤12 W fast, 12–20 W medium, ≥20 W slow"
     return "Typical: 0.002–0.003 race tubulars, 0.003–0.004 performance clinchers, 0.004–0.005 training"
+
+
+def date_picker(id, today):
+    return dcc.DatePickerSingle(id=id, date=today.isoformat(), min_date_allowed='2000-01-01', max_date_allowed=(today + timedelta(days=7)).isoformat(),
+                                display_format='YYYY-MM-DD', first_day_of_week=1)  # Monday (browsers expose only the language, not the regional format)
 
 
 def field(label, component, label_for=None):
@@ -1025,6 +1028,8 @@ def nerd_step():
 def rail():
     today = date.today()
     return html.Aside([
+        html.Div(html.Button("↑", id='rail-up', className='ao-more', title="More options above", **{'aria-label': "More options above"}),
+                 className='ao-rail-top'),
         html.Div(id='link-status'),
         step("1", "Route", [
             segmented('input-method', ["Upload file", "RideWithGPS link"], "Upload file"),
@@ -1054,32 +1059,33 @@ def rail():
                                 field("Downhill", number('cda-down', DEFAULTS['cda'][2], max=1), 'cda-down')], className='ao-fields')]),
             field("System weight, kg (bike, accessories and rider)", number('weight', DEFAULTS['weight'], max=200), 'weight'),
             html.Div([
-                html.Label("Rolling resistance coefficient (Crr)", id='rr-label', htmlFor='rr-value'),
+                html.Label(help_label(html.Span("Rolling resistance coefficient (Crr)", id='rr-label'),
+                                      html.Span(rolling_resistance_hint("Crr"), id='rr-hint'), 'help-rr'), htmlFor='rr-value'),
                 html.Div([segmented('rr-type', ["Crr", "Prr"], "Crr"), number('rr-value', DEFAULTS['crr'])], className='ao-rr'),
-                html.Span(rolling_resistance_hint("Crr"), id='rr-hint', className='ao-hint'),
+                html.Span(["Prr values: ", html.A("bicyclerollingresistance.com", href=ROLLING_RESISTANCE_URL, target='_blank',
+                                                  rel='noopener noreferrer')], id='rr-source', className='ao-hint', hidden=True),
             ], className='ao-field'),
             html.Div([
-                html.Label("Cornering style", htmlFor='cornering'),
+                html.Label(help_label("Cornering style", html.Span(CORNERING_HINTS.get(config.CORNERING, ''), id='cornering-hint'),
+                                      'help-cornering'), htmlFor='cornering'),
                 dbc.Select(id='cornering', size='sm', value=config.CORNERING, options=[
                     {'label': label, 'value': value} for value, label in CORNERING_LEVELS.items()]),
-                html.Span(CORNERING_HINTS.get(config.CORNERING, ''), id='cornering-hint', className='ao-hint'),
             ], className='ao-field'),
         ]),
         step("3", "Options", [
             dbc.Switch(id='climbs', label="Detect climbs", value=True),
             dbc.Switch(id='weather-on', label="Weather forecast", value=False),
             html.Div(id='start-time-section', hidden=True, children=[html.Div([
-                field("Start date", dcc.DatePickerSingle(
-                    id='start-date', date=today.isoformat(), min_date_allowed='2000-01-01', max_date_allowed=(today + timedelta(days=7)).isoformat(),
-                    display_format='YYYY-MM-DD', first_day_of_week=1)),  # Monday (browsers expose only the language, not the regional format)
+                field(help_label("Start date", "Up to 7 days ahead, or a past date", 'help-start-date'),
+                      date_picker('start-date', today)),
                 field("Local start time (24 h)", dbc.Input(id='start-time', type='text', placeholder='HH:MM', size='sm'), 'start-time'),  # A native time input follows the browser language
             ], className='ao-fields two'),
-                dbc.Switch(id='terrain-shadow', label="Calculate terrain shadow", value=False, className='mt-2')]),  # Opt-in: faster without
-            html.Div("Up to 7 days ahead, or a past date", className='ao-hint'),
+                dbc.Switch(id='terrain-shadow', label="Calculate terrain shadow", value=False)]),  # Opt-in: faster without
         ]),
         nerd_step(),
-        dbc.Button("Analyze route", id='analyze', color='primary', className='ao-analyze'),
-        share_section(),
+        html.Div([html.Button("↓", id='rail-down', className='ao-more', title="More options below", **{'aria-label': "More options below"}),
+                  dbc.Button("Analyze route", id='analyze', color='primary', className='ao-analyze'),
+                  share_section()], className='ao-analyze-bar'),  # Always in view
     ], className='ao-rail', id='setup', **{'aria-label': 'Setup'})
 
 
@@ -1310,15 +1316,15 @@ def apply_rider_preset(preset, rr_type):
     return *values['cda'], round(values['crr'] * PRR_PER_CRR, 1) if rr_type == "Prr" else values['crr']
 
 
-@app.callback(Output('rr-value', 'value'), Output('rr-label', 'children'), Output('rr-hint', 'children'),
+@app.callback(Output('rr-value', 'value'), Output('rr-label', 'children'), Output('rr-hint', 'children'), Output('rr-source', 'hidden'),
               Input('rr-type', 'value'), State('rr-value', 'value'), prevent_initial_call=True)
 def convert_rolling_resistance(rr_type, value):
     """Convert the entered value when switching between Crr and Prr."""
     if rr_type == "Prr":
         return (round(value * PRR_PER_CRR, 1) if value is not None else None, "Rolling resistance power at 8 m/s (Prr), W",
-                rolling_resistance_hint("Prr"))
+                rolling_resistance_hint("Prr"), False)
     return (round(value / PRR_PER_CRR, 5) if value is not None else None, "Rolling resistance coefficient (Crr)",
-            rolling_resistance_hint("Crr"))
+            rolling_resistance_hint("Crr"), True)
 
 
 @app.callback(Output('cornering-hint', 'children'), Input('cornering', 'value'))

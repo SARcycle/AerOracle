@@ -80,6 +80,23 @@ h1, h2, h3, h4 { font-family: var(--ao-font-display); font-weight: 600; letter-s
 /* Setup rail */
 .ao-rail { background: var(--ao-surface); border: 1px solid var(--ao-line); border-radius: 12px; box-shadow: var(--ao-shadow); position: sticky; top: 76px; }
 @media (max-width: 920px) { .ao-rail { position: static; } }
+@media (min-width: 921px) { .ao-rail { max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } }  /* Scrolls on its own */
+.ao-analyze-bar { position: sticky; bottom: 0; z-index: 2; background: var(--ao-surface); border-top: 1px solid var(--ao-line); margin-top: -1px; padding: 12px 18px 14px; }
+.ao-analyze-bar .ao-share-wrap { padding: 8px 0 0; margin: 0; }
+.ao-analyze-bar::before { content: ''; position: absolute; left: 0; right: 0; top: -29px; height: 28px; pointer-events: none; opacity: 0;
+                          background: linear-gradient(rgba(0,0,0,0), var(--ao-surface)); transition: opacity .2s; }
+.ao-more { position: absolute; left: 50%; top: -18px; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%;
+           border: 1px solid var(--ao-line); background: var(--ao-surface); color: var(--ao-accent); box-shadow: var(--ao-shadow);
+           font-size: 16px; line-height: 1; padding: 0; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.ao-rail-top { position: sticky; top: 0; height: 0; z-index: 3; }  /* Holds the up arrow at the rail's visible top */
+.ao-rail-top::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 28px; pointer-events: none; opacity: 0;
+                       background: linear-gradient(var(--ao-surface), rgba(0,0,0,0)); transition: opacity .2s; }
+.ao-rail-top .ao-more { top: 20px; }
+/* More options below or above the visible part of the rail */
+.ao-rail.ao-more-below .ao-analyze-bar::before, .ao-rail.ao-more-below #rail-down,
+.ao-rail.ao-more-above .ao-rail-top::before, .ao-rail.ao-more-above #rail-up { opacity: 1; pointer-events: auto; }
+.ao-rail .ao-analyze-bar::before, .ao-rail .ao-rail-top::before { pointer-events: none !important; }
+#start-time-section:not([hidden]) { display: grid; gap: 10px; }
 @media (min-width: 921px) { .ao-only-stacked { display: none !important; } }  /* E.g. "Load your route": the setup is beside it */
 .ao-step { padding: 16px 18px; border-bottom: 1px solid var(--ao-line); display: grid; gap: 12px; }
 .ao-step-head { display: flex; align-items: center; gap: 10px; }
@@ -96,8 +113,9 @@ h1, h2, h3, h4 { font-family: var(--ao-font-display); font-weight: 600; letter-s
 .ao-unit-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .ao-rr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
 .ao-link { background: none; border: 0; padding: 0; color: var(--ao-accent); font-size: 14px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; justify-self: start; }
-.ao-analyze { margin: 16px 18px 18px; width: calc(100% - 36px); font-family: var(--ao-font-display); font-weight: 600; font-size: 20px; letter-spacing: .04em; }
-.ao-rail .form-switch { margin: 0; }
+.ao-analyze { margin: 0; width: 100%; font-family: var(--ao-font-display); font-weight: 600; font-size: 20px; letter-spacing: .04em; }
+.ao-rail .form-switch { margin: 0; min-height: 0; }
+.ao-rail .form-switch .form-label { margin-bottom: 0; }  /* Bootstrap: 8px below every label */
 
 /* Segmented control (dbc.RadioItems with class ao-seg) */
 .ao-seg { display: inline-flex; background: var(--ao-sunken); border-radius: 8px; padding: 3px; gap: 2px; justify-self: start; }
