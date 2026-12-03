@@ -81,14 +81,14 @@ KEEP_ARCHIVES = 3  # Zip archives per data set in GeoData/OSM/archive/<name>/
 KEEP_VERSIONS = 2  # Versioned folders per data set (<name>_v<timestamp>)
 
 def data_files(folder):
-    """The data files of a version folder: GeoPackages (since 4.5.0) or shapefiles (before)."""
-    return sorted(glob.glob(os.path.join(folder, '*.gpkg')) or glob.glob(os.path.join(folder, '*_MultiPoly.shp')))
+    """The GeoPackages of a version folder."""
+    return sorted(glob.glob(os.path.join(folder, '*.gpkg')))
 
 
 def archive_production(production, archive_dir, timestamp, target_user):
     """Zip the production data files into archive_dir/<timestamp>.zip; keep the newest KEEP_ARCHIVES."""
     actual = os.path.realpath(production)
-    files = sorted(glob.glob(os.path.join(actual, '*.gpkg')) + glob.glob(os.path.join(actual, '*_MultiPoly.*')))
+    files = data_files(actual)
     os.makedirs(archive_dir, exist_ok=True)
     legacy = os.path.join(actual, 'old')  # Former outline archives inside the outlines folder
     for old_zip in sorted(glob.glob(os.path.join(legacy, '*.zip'))):

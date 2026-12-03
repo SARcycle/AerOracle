@@ -11,20 +11,13 @@ import utilities
 
 
 def osm_files(folder):
-    """
-    Data files of an OSM folder (outlines, tunnels, bridges), in name order.
-    GeoPackages since OSM update of version 4.5.0; shapefiles from before still read until next update.
-    """
-    return sorted(glob.glob(os.path.join(folder, '*.gpkg'))) or sorted(glob.glob(os.path.join(folder, '*MultiPoly.shp')))
+    """GeoPackages of an OSM folder (outlines, tunnels, bridges), in name order."""
+    return sorted(glob.glob(os.path.join(folder, '*.gpkg')))
 
 
 def region_key(path):
-    """Region of a data file, the same for its outline, tunnels and bridges: 1_switzerland.gpkg -> 1_switzerland
-    (shapefiles: 1_switzerland_merged_dissolved_MultiPoly.shp / 1_switzerland_merged_MultiPoly.shp -> 1_switzerland)."""
-    name = os.path.splitext(os.path.basename(path))[0]
-    for suffix in ('_MultiPoly', '_dissolved', '_merged'):
-        name = name.removesuffix(suffix)
-    return name
+    """Region of a data file, the same for its outline, tunnels and bridges: 1_switzerland.gpkg -> 1_switzerland."""
+    return os.path.splitext(os.path.basename(path))[0]
 
 
 def is_update_in_progress(folder_prefix):
