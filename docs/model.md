@@ -2,7 +2,7 @@
 
 This page describes how AerOracle gets from a route and a few rider values to a riding time: the order of the
 steps, the physics, the values it uses and where its limits are. The values given are the defaults; most can be
-changed in the web app, on the command line or in `config.toml`.
+changed in the web app (the model values in *Nerd mode*), on the command line or in `config.toml`.
 
 ## Overview
 
@@ -31,7 +31,7 @@ $$
 | $v$ | speed | |
 | $w$ | head wind at rider height (negative: tail wind) | see *Weather* |
 | $\rho$ | air density | see *Weather* |
-| $C_dA$ | drag area | per section (default 0.35 / 0.40 / 0.29 m²) |
+| $C_dA$ | drag area | per section (default 0.35 / 0.40 / 0.29 m²); lower when drafting |
 | $m$ | system weight: rider, bike, accessories | default 82 kg |
 | $g$ | gravity at the point | see below |
 | $C_{rr}$ | rolling resistance coefficient | default 0.0035 (or Prr, converted at 8 m/s) |
@@ -87,7 +87,10 @@ while braking for a corner.
 
 **Wet roads**: where the forecast has at least 0.2 mm of precipitation in the hour before the rider passes, the
 maximum tyre grip drops from 0.9 to 0.6 g, and the rider accepts only 75% of the cornering and braking of the chosen
-style (at most the 0.6 g).
+style (at most the 0.6 g). The roads can also be set to dry or wet everywhere.
+
+**Sprints out of corners** (optional): after a corner costing at least 5 km/h, the rider accelerates with a set power
+(at least the normal power) for at most 8 s, or until back at the steady speed.
 
 ## Weather
 
@@ -106,7 +109,7 @@ spaced further apart (in 5-minute steps), so that there are at most 50 forecasts
 and direction quadratically (direction without jumps at north).
 
 **Wind at rider height**: the forecast wind is given 10 m above ground. AerOracle scales it to the rider's torso
-(1.2 m) with a power law, $w_{1.2} = w_{10} (1.2/10)^{0.5}$, i.e. to about 35%. The power law with a
+(1.2 m, adjustable) with a power law, $w_{1.2} = w_{10} (1.2/10)^{0.5}$, i.e. to about 35%. The power law with a
 terrain-dependent exponent is the standard description of the wind near the ground
 ([wind gradient](https://en.wikipedia.org/wiki/Wind_gradient)),
 with exponents of about 0.1 over open water, 0.15 in open country and up to 0.4 in towns, for heights above about
@@ -120,6 +123,21 @@ speed: the drag area does not depend on the wind angle (yaw) in the model.
 
 **Air density**: from temperature, relative humidity and surface pressure (moist air), where the provider has them;
 otherwise from temperature and elevation (barometric formula). Without weather: 15 °C.
+
+## Group riding (optional)
+
+**Drafting**: behind other riders the drag area drops by 35% (`drafting_factor` 0.65). With $n$ riders and a share
+$f$ at the front (default $1/n$, equal turns):
+
+$$
+C_dA_\text{group} = C_dA \left( f + (1 - f) \cdot 0.65 \right)
+$$
+
+From the uphill gradient on (+5%), there is no drafting, unless switched on. The power stays as set: the rider
+rides faster at the same power.
+
+**Echelons**: stretches of at least 500 m with a cross wind of at least 2.5 m/s at rider height and a yaw angle of at
+least 20° are listed, where a group might split. A warning only: the speed does not change.
 
 ## Elevation
 
@@ -152,6 +170,13 @@ Every 100 m along the route: the sun's position at the time the rider passes, an
 night per point; stretches of shade or sun shorter than 300 m are dropped. Terrain only: trees, buildings and clouds
 are not included.
 
+## Power figures
+
+**Average power**: over the riding time, from the power the model applies at every point (zero while coasting).
+
+**Weighted power**: the constant power with about the same effort: the fourth root of the mean of the fourth power of
+the 30 s rolling average (Allen et al. 2019).
+
 ## Power decomposition
 
 The *Power decomposition* plot shows where the rider's power goes, in sections of at least 50 m: air (still air and
@@ -168,13 +193,15 @@ values, the predicted riding time deviates from the measured one by a median of 
 - **Stops and traffic**: junctions, traffic lights, roundabouts, towns. Riding times are moving times.
 - **Speed on straight descents**: the model rides as fast as physics and the top speed allow; real riders often brake
   for narrow or bumpy roads, traffic or comfort.
-- **Drafting, pacing, fatigue**: no riding in a group; the power is constant per section and does not drop over time.
+- **Group dynamics and fatigue**: drafting is an average over the turns; no attacks, gaps or splits. The power is
+  constant per section and does not drop over time.
 - **Road surface**: one Crr for the whole route; gravel or rough asphalt need a higher value.
-- **Cross wind**: it has no effect on the speed, and the drag area does not depend on the wind angle.
+- **Cross wind**: it has no effect on the speed, and the drag area does not depend on the wind angle (echelons: warning only).
 - **Weather forecast**: the result is only as good as the forecast, especially the wind.
 
 ## References
 
+- Allen, H., Coggan, A. R., & McGregor, S. (2019). *Training and racing with a power meter* (3rd ed.). VeloPress.
 - Martin, J. C., Milliken, D. L., Cobb, J. E., McFadden, K. L., & Coggan, A. R. (1998). Validation of a Mathematical
   Model for Road Cycling Power. *Journal of Applied Biomechanics*, 14(3), 276–291.
   [doi:10.1123/jab.14.3.276](https://doi.org/10.1123/jab.14.3.276)

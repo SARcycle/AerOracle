@@ -33,6 +33,12 @@ It runs as a web app or on the command line, and writes the course back as TCX, 
 - **Climb detection** with summits added as course points, and summits moved to the actual high point.
 - **What-if table**: how much faster or slower ±1% (`whatif_pct` in `config.toml`) in weight, power, CdA or Crr makes you.
 - **Course export**: TCX, GPX and FIT.
+- **Nerd mode** (web app): adjust every variable behind the model: gradient threshold, wind, cornering, road
+  conditions, speed limits, drivetrain efficiency, group riding, sprinting out of corners, and keeping the
+  elevation from the uploaded file.
+- **Print / PDF**: an A4 page with the key figures, map, profile and climbs.
+- **Save/share settings**: your settings as a link, with the parts you choose. Opening the link prefills the
+  fields. Nothing is stored in your browser or on the server.
 
 How the riding time is calculated, step by step, with the values used, accuracy and limits: [docs/model.md](docs/model.md).
 
@@ -190,6 +196,8 @@ Automatic tiles are downloaded the first time a route needs them and kept for la
   polygons (GeoPackage, one file per region). It needs the `tools` extra, osmium-tool and GDAL, and may run for
   hours. The next extract downloads while the current one is processed, and each is deleted once processed, thus only
   needing little temporary space; run it monthly, for example from cron.
+  After an aborted or failed run, `tools/osm/update.py --resume` keeps the regions already done and processes only
+  the missing ones.
   `tools/osm/osm_manager.sh` shows the status of the OSM data and restores archived versions.
 
 ### Prepared data for download
