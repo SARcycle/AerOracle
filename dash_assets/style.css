@@ -284,3 +284,44 @@ a.ao-has-help { cursor: pointer; }
 .ao-share-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .ao-copy { color: var(--ao-accent); cursor: pointer; font-size: 16px; padding: 0 4px; }
 .ao-linknote { display: grid; gap: 2px; margin: 16px 18px 0; border: 1px solid var(--ao-accent); background: var(--ao-accent-soft); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+
+/* Printout: button in the ride meta line; the sheet shows only on paper */
+.ao-print-button { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ao-line); border-radius: 6px; background: var(--ao-surface); color: var(--ao-accent); font-size: 14px; padding: 2px 10px; }
+.ao-print-button img { width: 16px; height: 16px; }
+.ao-print-button:hover { border-color: var(--ao-accent); }
+.ao-print-button:disabled { opacity: .6; cursor: progress; }
+.ao-print-sheet { display: none; }
+@media print {
+    @page { size: A4; margin: 12mm; }
+    html, body { background: #fff !important; }
+    .ao-topbar, .ao-rail, .ao-footer, .ao-progress, .modal, .tooltip, .ao-results > :not(.ao-print-sheet) { display: none !important; }
+    .ao-shell, .ao-main, .ao-results { display: block; padding: 0; margin: 0; max-width: none; }
+    .ao-print-sheet { display: block; width: 100%; box-sizing: border-box; overflow: hidden; color: #15202b; font-family: var(--ao-font-body); font-size: 9pt; }
+    .ao-print-sheet > * + * { margin-top: 4mm; }
+    .ao-print-map, .ao-print-profile { display: block; }
+    .ao-print-sheet header { display: flex; justify-content: space-between; align-items: flex-end; gap: 4mm; border-bottom: .4mm solid #15202b; padding-bottom: 2.5mm; }
+    .ao-print-sheet h1 { font-family: var(--ao-font-display); font-weight: 700; font-size: 22pt; line-height: 1; margin: 0; }
+    .ao-print-when { font-family: var(--ao-font-data); font-size: 8.5pt; color: #4a5866; margin-top: 1mm; }
+    .ao-print-brand { text-align: right; white-space: nowrap; }
+    .ao-print-brand > div { display: flex; align-items: center; justify-content: flex-end; gap: 1.5mm; font-family: var(--ao-font-display); font-weight: 700; font-size: 14pt; }
+    .ao-print-brand img { width: 6mm; height: 6mm; }
+    .ao-print-brand small { font-family: var(--ao-font-data); font-size: 8pt; color: #4a5866; }
+    .ao-print-fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: .3mm solid #15202b; border-radius: 2mm; }
+    .ao-print-fields > div { min-width: 0; padding: 2mm 2mm; border-left: .2mm solid #d6dde4; }
+    .ao-print-fields > div:first-child { border-left: 0; }
+    .ao-print-k { font-size: 7pt; text-transform: uppercase; letter-spacing: .06em; color: #4a5866; }
+    .ao-print-v { font-family: var(--ao-font-display); font-weight: 600; font-size: 17pt; line-height: 1.1; white-space: nowrap; }
+    .ao-print-v small { font-family: var(--ao-font-data); font-size: 7.5pt; font-weight: 400; margin-left: .6mm; }
+    .ao-print-s { font-family: var(--ao-font-data); font-size: 6.5pt; color: #4a5866; }
+    .ao-print-meta { display: flex; flex-wrap: wrap; gap: 1mm 5mm; font-size: 8.5pt; color: #4a5866; }
+    .ao-print-meta b { color: #15202b; font-weight: 600; }
+    .ao-print-map { width: 100%; border: .2mm solid #d6dde4; border-radius: 1.5mm; }
+    .ao-print-profile { width: 100%; }
+    .ao-print-map:not([src]), .ao-print-profile:not([src]) { display: none; }
+    .ao-print-climbs { width: 100%; border-collapse: collapse; font-family: var(--ao-font-data); font-size: 8pt; }
+    .ao-print-climbs th { font-family: var(--ao-font-body); font-weight: 600; text-align: right; color: #4a5866; border-bottom: .2mm solid #15202b; padding: .8mm 1.5mm; }
+    .ao-print-climbs td { text-align: right; padding: .8mm 1.5mm; border-bottom: .2mm solid #d6dde4; }
+    .ao-print-climbs tr { break-inside: avoid; }
+    .ao-print-climbs td:first-child { text-align: left; font-family: var(--ao-font-body); font-weight: 600; }
+    .ao-print-sheet footer { display: flex; justify-content: space-between; gap: 4mm; font-size: 7pt; color: #4a5866; border-top: .2mm solid #d6dde4; padding-top: 1.5mm; }
+}

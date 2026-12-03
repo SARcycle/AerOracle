@@ -12,7 +12,7 @@ This is a private, non-commercial hobby project for route analysis.
 
 **Name:** christophrohner.net  
 **Location:** Switzerland  
-**Contact:** aeroracle@christophrohner.net
+**Contact:** info@aeroiseverything.net
 
 **Hosting:** Hetzner Online GmbH, Frankfurt, Germany  
 Website: <a href="https://www.hetzner.com" target="_blank" rel="noopener noreferrer">https://www.hetzner.com</a>
@@ -126,4 +126,4 @@ This legal information may be updated periodically. Continued use constitutes ac
 
 ## Contact
 
-**Email:** aeroracle@christophrohner.net
+**Email:** info@aeroiseverything.net

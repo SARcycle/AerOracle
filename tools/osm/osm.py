@@ -58,13 +58,13 @@ def osm_config(folder):
     return path
 
 
-def download_pbf(url, folder, label=None, retries=5):
+def download_pbf(url, folder, label=None, retries=5, prefix=''):
     """
     The region's .pbf in folder (MD5 checked against Geofabrik's .md5); returns (path, seconds).
     label: prefix of the progress lines, e.g. '[286/444] Norway (Trondelag)' (default: the file name).
     """
     label = label or os.path.basename(url).replace('-latest.osm.pbf', '')
-    path = os.path.join(folder, os.path.basename(url))
+    path = os.path.join(folder, prefix + os.path.basename(url))
     started = time.time()
     for attempt in range(retries):
         try:
@@ -153,9 +153,12 @@ def build(source, name, kind, target_dir, tmp, conf):
     polygons = buffer_metric(gpd.read_file(work, layer='lines'), kind)
     os.makedirs(target_dir, exist_ok=True)
     target = os.path.join(target_dir, f'{name}.gpkg')
-    if os.path.exists(target):
-        os.remove(target)
-    polygons.to_file(target, layer=kind, driver='GPKG', layer_options={'GEOMETRY_NAME': 'geometry'})
+    partial = target + '.part'  # Renamed when complete: an aborted run leaves no half file (resume)
+    for path in (target, partial):
+        if os.path.exists(path):
+            os.remove(path)
+    polygons.to_file(partial, layer=kind, driver='GPKG', layer_options={'GEOMETRY_NAME': 'geometry'})
+    os.replace(partial, target)
     times['buffer'] = time.time() - t
     os.remove(work)
     return target, times
@@ -174,11 +177,16 @@ def process_region(pbf, name, folders, tmp):
     return result
 
 
-def process_regions(rows, folders, tmp):
+def process_regions(rows, folders, tmp, resume=False):
     """
     All rows (name_descr, name, url): download the next region while the current one is processed.
+    resume: skip regions whose output is already in all folders.
     """
     os.makedirs(tmp, exist_ok=True)
+    if resume:
+        done_before = [row for row in rows if all(os.path.exists(os.path.join(f, f'{row[1]}.gpkg')) for f in folders.values())]
+        rows = [row for row in rows if row not in done_before]
+        log(f'Resume: {len(done_before)} regions done before, {len(rows)} left')
     slots = threading.Semaphore(2)          # At most two .pbf on disk: one processed, one downloaded
     ready = queue.Queue()
 
@@ -186,7 +194,7 @@ def process_regions(rows, folders, tmp):
         for n, row in enumerate(rows, 1):
             slots.acquire()
             try:
-                path, seconds = download_pbf(row[2], tmp, label=f'[{n}/{len(rows)}] {row[0]}')
+                path, seconds = download_pbf(row[2], tmp, label=f'[{n}/{len(rows)}] {row[0]}', prefix=f'{n}_')  # Unique name
                 ready.put((row, path, seconds, None))
             except Exception as e:
                 ready.put((row, None, 0, e))

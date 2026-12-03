@@ -154,7 +154,8 @@ try:
     try:
         print('Fetching List of assets on download.geofabrik.de')
         geofabrik_update.create_csv(csv_path=csv_path, buffer_distance_meters=30)
-        regions = sys.argv[1:]  # Optional: only these regions (CSV column name), e.g. for testing with AERORACLE_DATA_DIR elsewhere
+        resume = '--resume' in sys.argv  # Keep the staging data of an aborted or failed run, do only the missing regions
+        regions = [arg for arg in sys.argv[1:] if arg != '--resume']  # Optional: only these regions (CSV column name), e.g. for testing with AERORACLE_DATA_DIR elsewhere
         if regions:
             with open(csv_path) as f:
                 lines = f.readlines()
@@ -174,15 +175,15 @@ try:
         production_tunnels = os.path.join(savepath, 'tunnels')
         production_bridges = os.path.join(savepath, 'bridges')
         for staging in (staging_tunnels, staging_bridges):
-            if os.path.lexists(staging):  # Leftovers of an aborted update
+            if os.path.lexists(staging) and not resume:  # Leftovers of an aborted update
                 shutil.rmtree(staging)
-            os.makedirs(staging)
+            os.makedirs(staging, exist_ok=True)
 
         print('Building outlines (staging)...')
         failed = osm.outlines_from_kml(rows, staging_outlines, tmp_folder)
 
         print('Tunnels and bridges (one download and one processing at a time)...')
-        timings, seconds, failed_regions = osm.process_regions(rows, {'tunnels': staging_tunnels, 'bridges': staging_bridges}, tmp_folder)
+        timings, seconds, failed_regions = osm.process_regions(rows, {'tunnels': staging_tunnels, 'bridges': staging_bridges}, tmp_folder, resume)
         failed += failed_regions
         print(f'{len(timings)} regions in {seconds / 3600:.1f} h')
         if failed:  # Incomplete data would drop the corrections of whole countries: keep production

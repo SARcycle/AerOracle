@@ -342,6 +342,60 @@
             const slot = (shown) => 'ao-legend-slot' + (shown ? '' : ' ao-invisible');
             return [power, !power, slot(!power), slot(power)];
         },
+        // Printout: the map colored by wind (else speed) in its current view and the elevation profile as images, in light colors
+        printResults: async function (clicks, options) {
+            if (!clicks) {  // Also fires when the results appear
+                return window.dash_clientside.no_update;
+            }
+            const sheet = document.querySelector('.ao-print-sheet');
+            const button = document.getElementById('print-button');
+            const mapDiv = plotlyDiv('route-map');
+            const profileDiv = plotlyDiv('route-profile');
+            const light = {font: '#4a5866', line: '#15202b', grid: '#e3e8ed', labelBg: 'rgba(255,255,255,0.92)'};  // theme.js
+            const copy = (value) => JSON.parse(JSON.stringify(value));
+            const show = (id, url) => new Promise((resolve) => {
+                const image = document.getElementById(id);
+                image.onload = image.onerror = resolve;
+                image.src = url;
+            });
+            button.disabled = true;
+            try {
+                const option = options[sheet.dataset.color];
+                const data = mapDiv.data.map((trace) => Object.assign({}, trace));
+                const marker = copy(data[MAP_ROUTE_TRACE].marker);
+                Object.assign(marker, {color: option.color, colorscale: option.colorscale, cmin: option.cmin, cmax: option.cmax});
+                Object.assign(marker.colorbar, {tickmode: option.tickvals ? 'array' : 'auto', tickvals: option.tickvals, ticktext: option.ticktext});
+                marker.colorbar.title.text = option.title;
+                data[MAP_ROUTE_TRACE].marker = marker;
+                data.forEach((trace, k) => {  // The summit icon exists only on the shown map: dots instead
+                    if (trace.name === 'Summits') {
+                        data[k] = Object.assign({}, trace, {marker: {size: 9, color: light.line, symbol: 'circle'}});
+                    }
+                });
+                const mapLayout = copy(mapDiv.layout);
+                const ends = option.ends || ['', ''];
+                mapLayout.annotations.forEach((note, k) => Object.assign(note, {text: ends[k], visible: Boolean(option.ends)}));
+                mapLayout.font.color = light.font;
+                await show('print-map', await Plotly.toImage({data: data, layout: mapLayout}, {format: 'png', width: 1000, height: 720, scale: 2}));
+
+                const profileLayout = copy(profileDiv.layout);
+                profileLayout.font.color = light.font;
+                profileLayout.yaxis.gridcolor = light.grid;
+                (profileLayout.annotations || []).forEach((note) => Object.assign(note, {font: Object.assign(note.font || {}, {color: light.line}), bgcolor: light.labelBg}));
+                (profileLayout.shapes || []).forEach((shape, k) => { if (k === 0) shape.visible = false; });  // Hover line
+                const profileData = profileDiv.data.map((trace) => Object.assign({}, trace));
+                profileData[PROFILE_ELEVATION_TRACE] = Object.assign({}, profileData[PROFILE_ELEVATION_TRACE],
+                    {line: Object.assign({}, profileData[PROFILE_ELEVATION_TRACE].line, {color: light.line})});
+                await show('print-profile', await Plotly.toImage({data: profileData, layout: profileLayout},
+                    {format: 'png', width: 1000, height: profileLayout.height || 300, scale: 2}));
+            } catch (error) {
+                console.error(error);  // Printed without the images
+            } finally {
+                button.disabled = false;
+            }
+            window.print();
+            return window.dash_clientside.no_update;
+        },
         // Called whenever new figures are rendered; attaches the listeners once per graph
         hoverSync: function (mapFigure, profileFigure) {
             if (mapFigure && profileFigure) {
@@ -351,6 +405,20 @@
         },
     });
 })();
+
+// Tooltips left open by fast mouse moves: closed when the mouse is elsewhere
+function closeStrayTooltips(target) {
+    if (!document.querySelector('.tooltip') || (target.closest && target.closest('.tooltip'))) return;
+    document.querySelectorAll('.ao-has-help').forEach((label) => {
+        if (!label.contains(target)) label.dispatchEvent(new MouseEvent('mouseout', {relatedTarget: target}));
+    });
+}
+let mouseTarget = document.body;
+document.addEventListener('mouseover', (event) => {
+    mouseTarget = event.target;
+    closeStrayTooltips(mouseTarget);
+    setTimeout(() => closeStrayTooltips(mouseTarget), 300);  // Also one shown late
+});
 
 // Tapping an explained label shows its tooltip instead of toggling the switch it belongs to
 document.addEventListener('click', (event) => {

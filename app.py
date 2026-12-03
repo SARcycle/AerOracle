@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -21,6 +22,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import dash
 import dash_bootstrap_components as dbc
+import flask
 import numpy as np
 import polars as pl
 import requests
@@ -76,15 +78,18 @@ weather conditions along a cycling route.
 ### How to use
 
 1. **Load your route:** upload a TCX, GPX or FIT file, or enter a RideWithGPS link
-2. **Set the rider parameters:** power (in the flat, uphill, downhill), weight, drag area (CdA) and rolling resistance (Crr or Prr)
-3. **Choose the options:** automatic climb detection and the weather forecast for a start date and time
-4. **Click "Analyze route"**
+2. **Set the rider parameters:** power (in the flat, uphill, downhill), weight, drag area (CdA), rolling resistance (Crr or Prr) and cornering style
+3. **Choose the options:** automatic climb detection, the weather forecast for a start date and time, and the terrain shadow
+4. **Nerd mode, baby!** Adjust every possible variable behind the model - if you are that kind of person.
+5. **Click "Analyze route"**
 
 Your settings can be kept as a link: "Save/share settings" below the button creates one with the parts you choose. Opening the
 link fills them in again; nothing is stored in your browser or on the server.
 
 ### Scientific Basis
 Martin, J. C., Milliken, D. L., Cobb, J. E., McFadden, K. L., & Coggan, A. R. (1998). Validation of a Mathematical Model for Road Cycling Power. Journal of Applied Biomechanics, 14(3), 276-291. [https://doi.org/10.1123/jab.14.3.276](https://doi.org/10.1123/jab.14.3.276)
+
+Allen, H., Coggan, A. R., & McGregor, S. (2019). Training and racing with a power meter (3rd ed.). VeloPress.
 """
 SOURCE_CODE = f"""
 ### Source Code
@@ -98,7 +103,7 @@ DATA_SOURCES = """
     - [Weather data provided by Visual Crossing](https://www.visualcrossing.com/)
     - [meteoblue](https://www.meteoblue.com/)
 - **Elevation**
-    - [swissALTI3D](https://www.swisstopo.admin.ch/en/height-model-swissalti3d) and [swissBOUNDARIES3D](https://www.swisstopo.admin.ch/en/landscape-model-swissboundaries3d): source: Federal Office of Topography swisstopo
+    - [swissALTI3D](https://www.swisstopo.admin.ch/en/height-model-swissalti3d) and [swissBOUNDARIES3D](https://www.swisstopo.admin.ch/en/landscape-model-swissboundaries3d): Federal Office of Topography swisstopo
     - [LiDAR DTMs by Sonny](https://sonny.4lima.de/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
     - [Copernicus DEM](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM):
       produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
@@ -472,7 +477,7 @@ def help_label(text, help_text, help_id, href=None):
         mark = html.A(text, id=help_id, href=href, target='_blank', rel='noopener', className='ao-has-help')
     else:
         mark = html.Span(text, id=help_id, tabIndex=0, className='ao-has-help')
-    return html.Span([mark, dbc.Tooltip(help_text, target=help_id, placement='top')])
+    return html.Span([mark, dbc.Tooltip(help_text, target=help_id, placement='top', trigger='hover legacy')])  # Hover on PCs, tap on phones
 
 
 def computer_field(label, value, unit, sub=None, info=None):
@@ -652,6 +657,40 @@ TURN_CUE_TYPES = {'left', 'right', 'straight', 'left_fork', 'right_fork', 'middl
                   'slight_right', 'sharp_right', 'u_turn'}
 
 
+PRINT_LOGO = LOGO.replace('%23fff', '%2315202b')  # Dark ink on paper
+PRINT_ICON = svg_data_uri(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#1d4f91" stroke-width="2" stroke-linejoin="round">'
+    '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/></svg>')
+
+
+def request_host():
+    """Domain the visitor used, e.g. aeroiseverything.net (empty outside a request)."""
+    try:
+        return flask.request.host
+    except RuntimeError:
+        return ""
+
+
+def print_sheet(title, when, figures, meta, climbs, sources, color):
+    """A4 printout, hidden on screen; map and profile images are added in the browser on printing (hover_sync.js)."""
+    host = request_host()
+    rows = [html.Tr([html.Td(f"Climb #{k}"), html.Td(f"{c['start_km']:.1f}"), html.Td(f"{c['top_km']:.1f}"), html.Td(f"{c['length_km']:.1f} km"),
+                     html.Td(f"{c['grade_pct']:.1f}%"), html.Td(f"{c['top_m']:.0f} m")]) for k, c in enumerate(climbs, 1)]
+    return html.Div([
+        html.Header([html.Div([html.H1(title), *([html.Div(when, className='ao-print-when')] if when else [])]),
+                     html.Div([html.Div([html.Img(src=PRINT_LOGO, alt=""), "AerOracle"]), html.Small(host)], className='ao-print-brand')]),
+        html.Div([html.Div([html.Div(label, className='ao-print-k'), html.Div([value, html.Small(unit)], className='ao-print-v'),
+                            *([html.Div(sub, className='ao-print-s')] if sub else [])]) for label, value, unit, sub in figures],
+                 className='ao-print-fields'),
+        html.Div([html.Span([html.B(f"{label}: "), value]) for label, value in meta], className='ao-print-meta'),
+        html.Img(id='print-map', alt="Route map", className='ao-print-map'),
+        html.Img(id='print-profile', alt="Elevation profile", className='ao-print-profile'),
+        *([html.Table([html.Thead(html.Tr([html.Th(""), html.Th("Start at km"), html.Th("Top at km"), html.Th("Length"), html.Th("Average"), html.Th("Top")])),
+                       html.Tbody(rows)], className='ao-print-climbs')] if climbs else []),
+        html.Footer([html.Span(f"Data: {sources}"), html.Span(f"v{utilities.get_version()[0]}")]),
+    ], className='ao-print-sheet', **{'data-color': color})
+
+
 def climbs_detected(count):
     return "No climbs detected" if count == 0 else f"{count} climb{'' if count == 1 else 's'} detected"
 
@@ -674,7 +713,7 @@ def cue_contents(track):
     return f"Contains {' and '.join(contents)} as cues" if contents else None
 
 
-def results_layout(key, args, data, settings, theme='light'):
+def results_layout(key, args, data, settings, theme='light', title="AerOracle"):
     track = data.track
     timestamp, distance_km, elevation = track['timestamp'], track['distance_m'] / 1000, track['elevation_m']
     ride_s = timestamp[-1] - timestamp[0]
@@ -749,8 +788,21 @@ def results_layout(key, args, data, settings, theme='light'):
         return html.Button([html.B(fmt), html.Span(text)], id=f'download-{fmt.lower()}-button', className='ao-dl',
                            disabled=not available, n_clicks=0)
 
+    when = (f"{datetime.fromtimestamp(args.time, timezone).strftime('%a %-d %b %Y, %H:%M')} → {finish}" if args.time else None)
+    figures = [("Riding time", format_duration(ride_s), "h", f"finish {finish}" if finish else None),
+               ("Distance", f"{distance_km[-1]:.1f}", "km", climbs_detected(len(climbs)) if args.climbs else None),
+               ("Average speed", f"{distance_km[-1] / ride_s * 3600:.1f}", "km/h", None),
+               ("Ascent", f"+{ascent:.0f}", "m", None),
+               ("Descent", f"−{descent:.0f}", "m", None),
+               ("Weighted power", f"{args.power_weighted_w:.0f}", "W", f"average {args.power_avg_w:.0f} W")]
+    print_meta = [item for item in meta if item[0] != "Start"] + (
+        [("Nerd settings", '; '.join(f"{label}: {value}" for label, value in settings['nerd_changed']))] if settings.get('nerd_changed') else [])
+
     return html.Div([
-        html.Div([html.Span([html.Span(f"{label}: ", className='ao-meta-label'), value]) for label, value in meta], className='ao-ride-meta'),
+        html.Div([*[html.Span([html.Span(f"{label}: ", className='ao-meta-label'), value]) for label, value in meta],
+                  html.Button([html.Img(src=PRINT_ICON, alt=""), "Print / PDF"], id='print-button', className='ao-print-button', n_clicks=0)],
+                 className='ao-ride-meta'),
+        print_sheet(title, when, figures, print_meta, climbs, sources, 'Wind' if 'Wind' in options else 'Speed'),
         *([html.Div([html.B("Nerd settings"), html.Span('; '.join(f"{label}: {value}" for label, value in settings['nerd_changed']))],
                     className='ao-nerd-flag')] if settings.get('nerd_changed') else []),
         *([dbc.Alert(utilities.daylight_warning(args, data), color='warning', className='mb-0')]
@@ -1173,6 +1225,7 @@ def serve_layout():
         dcc.Interval(id='page-loaded', interval=200, max_intervals=1),  # Fires once after loading: default start time
         dcc.Store(id='hover-sync-dummy'),
         dcc.Store(id='map-color-dummy'),
+        dcc.Store(id='print-dummy'),
         dcc.Download(id='download'),
         dcc.Location(id='location', refresh=False),  # Settings link: its query string
     ])
@@ -1418,10 +1471,12 @@ def analysis_outputs(example, input_method, upload_contents, upload_filename, ur
         write_outputs(key, data, course_name if course_rename else None)
         if settings.get('nerd'):
             write_csv(key, args, data)
-        (WORK_DIR / key / 'name.txt').write_text(download_name(file_stem, course_name if course_rename else None))
+        name = download_name(file_stem, course_name if course_rename else None)
+        (WORK_DIR / key / 'name.txt').write_text(name)
         log_analysis(data, success=True)
         print("- Preparing the results")
-        layout = results_layout(key, args, data, settings, theme=theme if theme in plot_interactive.THEMES else 'light')
+        layout = results_layout(key, args, data, settings, theme=theme if theme in plot_interactive.THEMES else 'light',
+                                title=course_name if course_rename and course_name else file_stem.replace('_', ' '))
         return (layout, key, *rail_update)
     except AnalysisError as e:
         shutil.rmtree(WORK_DIR / key, ignore_errors=True)
@@ -1429,6 +1484,7 @@ def analysis_outputs(example, input_method, upload_contents, upload_filename, ur
     except Exception as e:
         shutil.rmtree(WORK_DIR / key, ignore_errors=True)
         log_analysis(data, success=False)
+        traceback.print_exc()  # Server log
         return error(f"An error occurred during the analysis: {e}")
     finally:
         ANALYSIS_SLOTS.release()
@@ -1640,6 +1696,13 @@ dash.clientside_callback(  # "Color by" menu of the route card, in the browser
     dash.ClientsideFunction(namespace='aeroracle', function_name='recolorMap'),
     Output('map-color-dummy', 'data'),
     Input('map-color', 'value'), State('map-color-options', 'data'),
+)
+
+dash.clientside_callback(  # Printout: map and profile as images, then the browser's print dialog
+    dash.ClientsideFunction(namespace='aeroracle', function_name='printResults'),
+    Output('print-dummy', 'data'),
+    Input('print-button', 'n_clicks'), State('map-color-options', 'data'),
+    prevent_initial_call=True,
 )
 
 dash.clientside_callback(

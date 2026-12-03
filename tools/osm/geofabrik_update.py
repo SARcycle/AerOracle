@@ -24,6 +24,8 @@ def fetch_and_extract(url, buffer_distance_meter):
     # Initialize a list to store all results
     all_results = []
 
+    by_id = {feature['properties']['id']: feature['properties'] for feature in data.get('features', [])}
+
     # Iterate through the features in the JSON data
     for feature in data.get('features', []):
         properties = feature.get('properties', {})
@@ -31,12 +33,15 @@ def fetch_and_extract(url, buffer_distance_meter):
         osm_url = properties.get('urls', {}).get('pbf', '')
         geometry = feature.get('geometry', {})
 
-        # Check the number of levels in taginfo
-        if taginfo:
-            taginfo = taginfo.replace('geofabrik.de/russia', 'geofabrik.de/europe:russia')
-            levels = taginfo.split('/')[-1].split(':')  # Get the last part of the URL and split by ':'
-        else:
-            continue  # Skip if there's no taginfo URL
+        if not taginfo:
+            continue
+        levels = []  # Up the documented parent chain, e.g. ['north-america', 'us', 'georgia'] for id us/georgia
+        parent = properties
+        while parent:
+            levels.insert(0, parent['id'].split('/')[-1])
+            parent = by_id.get(parent.get('parent'))
+        if levels[0] == 'russia':  # Listed without continent
+            levels.insert(0, 'europe')
 
         # Check the number of levels
         num_levels = len(levels)
@@ -51,11 +56,11 @@ def fetch_and_extract(url, buffer_distance_meter):
             'europe:dach',
             'europe:great-britain',
             'africa:south-africa-and-lesotho',
-            'north-america:us-midwest',
-            'north-america:us-northeast',
-            'north-america:us-pacific',
-            'north-america:us-south',
-            'north-america:us-west',
+            ':us-midwest',  # Also the newer form north-america:us:us-midwest
+            ':us-northeast',
+            ':us-pacific',
+            ':us-south',
+            ':us-west',
             'asia:sea'
         ]
 

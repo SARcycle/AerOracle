@@ -212,7 +212,7 @@ web app ("Data sources") and must stay visible in any service using the data:
   The example weather (`examples/tdf2022_stage12_weather.json`) is from the Open-Meteo historical weather API.
 - **Visual Crossing**: weather data provided by [Visual Crossing](https://www.visualcrossing.com/).
 - **meteoblue**: weather data by [meteoblue](https://www.meteoblue.com/).
-- **swissALTI3D, swissBOUNDARIES3D**: source: Federal Office of Topography swisstopo.
+- **swissALTI3D, swissBOUNDARIES3D**: Federal Office of Topography swisstopo.
 - **Sonny's LiDAR DTMs**: by Sonny, [sonny.4lima.de](https://sonny.4lima.de/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Copernicus DEM GLO-30**: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and
   Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
