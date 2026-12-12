@@ -546,6 +546,13 @@ def uv_info(uv_index):
     return "Extreme: avoid sun exposure between 10:00 and 16:00. Additional protection required: seek shade and wear shirt, sunglasses and sunscreen."
 
 
+def temperature_range(temperature):
+    """Lowest to highest temperature, one value if they round alike."""
+    low, high = (int(round(float(f(temperature)))) for f in (np.nanmin, np.nanmax))
+    text = lambda t: f"{t}".replace('-', '−')
+    return f"{text(low)} °C" if low == high else f"{text(low)} to {text(high)} °C"
+
+
 def conditions(args, data):
     track, weather = data.track, data.weather_summary
     wind = utilities.time_weighted_mean(track, track['headwind_ms'])
@@ -553,7 +560,7 @@ def conditions(args, data):
     warning = utilities.daylight_warning(args, data)
     temperature = track['temperature_c']
     items = [
-        ("Temperature", f"{np.nanmin(temperature):.0f}–{np.nanmax(temperature):.0f} °C", "along the route"),
+        ("Temperature", temperature_range(temperature), "along the route"),
         ("Inline wind", [f"{abs(wind):.1f} m/s", html.Span(f" · {format_time_change(speedcalculation.wind_time_effect_s(args, track))}",
                                                            className='ao-wx-extra')],
          f"{'head' if wind >= 0 else 'tail'} wind, time-weighted"),

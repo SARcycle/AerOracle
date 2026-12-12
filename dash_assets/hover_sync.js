@@ -14,6 +14,14 @@
     // layout.meta.riderPower (speedcalculation.rider_power_grid), grouped so that about POWER_BINS bins span the visible
     // range [km0, km1] (whole route if null). Per group: the signed energies are netted (a dip or a tail wind reduces the
     // sinks), the rider's energy is split over the remaining sinks in proportion, plus the drivetrain losses.
+    // Whole percents that add up to the rounded total (largest remainder)
+    function wholePercents(values) {
+        const result = values.map(Math.floor);
+        const missing = Math.round(values.reduce((a, b) => a + b, 0)) - result.reduce((a, b) => a + b, 0);
+        values.map((v, i) => [v - result[i], i]).sort((a, b) => b[0] - a[0]).slice(0, missing).forEach(([, i]) => { result[i] += 1; });
+        return result;
+    }
+
     function renderRiderPower(plotDiv, range) {
         const grid = plotDiv && plotDiv.layout && plotDiv.layout.meta && plotDiv.layout.meta.riderPower;
         if (!grid || !plotDiv.data) {
@@ -50,9 +58,10 @@
             used['Drivetrain'] = rider * (1 / grid.efficiency - 1);
             x.push(grid.start_km + (start + end) / 2 * grid.step_km);
             const pedalled = grid.names.reduce((sum, name) => sum + used[name], 0);
-            grid.names.forEach((name) => {
+            const shares = wholePercents(grid.names.map((name) => pedalled > 0 ? 100 * used[name] / pedalled : 0));
+            grid.names.forEach((name, i) => {
                 power[name].push(time > 0 ? Math.round(used[name] / time * 10) / 10 : 0);
-                percent[name].push(pedalled > 0 ? 100 * used[name] / pedalled : 0);
+                percent[name].push(shares[i]);
             });
         }
         const update = {x: grid.names.map(() => x), y: grid.names.map((name) => power[name]), customdata: grid.names.map((name) => percent[name])};
