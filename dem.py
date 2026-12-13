@@ -95,6 +95,8 @@ def unique_cells(work, index):
 
 
 DOWNLOAD_TIMEOUT_S = 60
+ALOS_HOST = 's3.ap-northeast-1.wasabisys.com'  # JAXA Earth API
+ALOS_PATH = 'je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3'
 
 
 def download_tiles(name, download, items, folder, parameters, threads, server):
@@ -285,9 +287,8 @@ def ALOSGDEMElevation(parameters, work):
     for i in lat_list:
         for j in lon_list:
             if not os.path.exists(f'{tile_folder}/ALPSMLC30_{tile_id(i, j)}_DSM.tif') and (work.cell(i, j) & work.missing()).any():
-                server_url = 'ftp://ftp.eorc.jaxa.jp/pub/ALOS/ext1/AW3D30/release_v2404'
-                url_list.append(f'{server_url}/{tile_id(np.floor(i / 5) * 5, np.floor(j / 5) * 5)}/{tile_id(i, j)}.zip')
-    if url_list and not download_tiles('ALOS DEM', downloadALOStiles, url_list, tile_folder, parameters, 20, ('ftp.eorc.jaxa.jp', 21)):
+                url_list.append((alos_url(int(i), int(j)), f'ALPSMLC30_{tile_id(i, j)}_DSM.tif'))
+    if url_list and not download_tiles('ALOS DEM', downloadALOStiles, url_list, tile_folder, parameters, 4, (ALOS_HOST, 443)):
         return
 
     for i in lat_list:
@@ -323,25 +324,30 @@ def SRTMDEMElevation(parameters, work):
         parameters.dem.append('NASA (SRTM)')
 
 
-def downloadALOStiles(url, save_folder, parameters):
-    import shutil
+def alos_url(lat, lon):
+    """AW3D30 tile (COG) in the JAXA Earth API, by its south-west corner."""
+    label = lambda v, pos, neg, width: f'{pos if v >= 0 else neg}{abs(v):0{width}.2f}'
+    west, east, south, north = label(lon, 'E', 'W', 6), label(lon + 1, 'E', 'W', 6), label(lat, 'N', 'S', 5), label(lat + 1, 'N', 'S', 5)
+    return f'https://{ALOS_HOST}/{ALOS_PATH}/{west}-{east}/{west}-{south}-{east}-{north}-DSM.tiff'
 
-    savefilename = url.split("/")[-1]
-    if not os.path.exists(parameters.temp_folder):
-        try:
-            os.makedirs(parameters.temp_folder)
-        except FileExistsError:
-            pass
+
+def downloadALOStiles(item, save_folder, parameters):
+    url, save_filename = item
+    target = os.path.join(save_folder, save_filename)
+    partial = target + '.part'  # Renamed only when complete
     try:
-        with urllib.urlopen(url, timeout=DOWNLOAD_TIMEOUT_S) as response, open(f'{parameters.temp_folder}/{savefilename}', 'wb') as f:
-            shutil.copyfileobj(response, f)
-        utilities.extract_specific_files(f'{parameters.temp_folder}/{savefilename}', save_folder, '_DSM.tif')
-        os.remove(os.path.join(parameters.temp_folder, savefilename))  # Remove zip file
-        shutil.rmtree(os.path.join(parameters.temp_folder, save_folder,
-                                   savefilename.replace(".zip", "")))  # Remove extracted containing folder
-        return
-    except:
-        return
+        with requests.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT_S) as response:
+            if response.status_code != 200:
+                return  # No tile (open sea): the next elevation model fills in
+            with open(partial, 'wb') as f:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    f.write(chunk)
+        os.replace(partial, target)
+    except Exception:
+        pass
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
 
 
 def downloadASTERtiles(url, save_folder, parameters):
