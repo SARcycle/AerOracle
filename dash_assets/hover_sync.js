@@ -207,18 +207,50 @@
     // Click on a row of the climbs table: zoom the profile (and so the map) to the climb
     document.addEventListener('click', (event) => {
         const row = event.target.closest && event.target.closest('.ao-climb-row');
-        const profileDiv = plotlyDiv('route-profile');
-        if (!row || !profileDiv) {
+        const plotDiv = shownLowerPlot();
+        if (!row || !plotDiv) {
             return;
         }
         const start = Number(row.dataset.start), end = Number(row.dataset.end);
         const margin = Math.max(0.5, 0.1 * (end - start));
-        profileDiv._aeroracleClimbZoom = true;  // Keeps the row marked (any other zoom clears it)
-        Plotly.relayout(profileDiv, {'xaxis.range': [start - margin, end + margin]});
+        plotDiv._aeroracleClimbZoom = true;  // Keeps the row marked (any other zoom clears it)
+        Plotly.relayout(plotDiv, {'xaxis.range': [start - margin, end + margin]});
         document.querySelectorAll('.ao-climb-row.ao-selected').forEach((r) => r.classList.remove('ao-selected'));
         row.classList.add('ao-selected');
         document.getElementById('route-map').scrollIntoView({behavior: 'smooth', block: 'start'});
     });
+
+    // Zoomed range of the lower plots [km], null = whole route; shared by the elevation and the power view
+    let lowerRange = null;
+    let skipMapFit = false;  // Map already shows the whole route (its own reset)
+
+    function shownLowerPlot() {
+        return ['route-profile', POWER_ID].map(plotlyDiv).find((div) => div && div.offsetParent !== null);
+    }
+
+    // Shown lower plot to the shared range, e.g. after switching the view
+    function syncLowerPlot(plotDiv) {
+        const axis = plotDiv && plotDiv._fullLayout && plotDiv._fullLayout.xaxis;
+        if (!axis) {
+            return;
+        }
+        const same = lowerRange ? !axis.autorange && axis.range[0] === lowerRange[0] && axis.range[1] === lowerRange[1] : axis.autorange;
+        if (!same) {
+            plotDiv._aeroracleClimbZoom = true;  // Keeps a marked climb row
+            skipMapFit = true;  // The map shows this stretch already
+            Plotly.relayout(plotDiv, lowerRange ? {'xaxis.range': lowerRange.slice()} : {'xaxis.autorange': true});
+        }
+    }
+
+    // Map reset (double click or home button) -> whole route in the lower plots
+    function resetLowerPlots() {
+        lowerRange = null;
+        const plotDiv = shownLowerPlot();
+        if (plotDiv && !plotDiv._fullLayout.xaxis.autorange) {
+            skipMapFit = true;
+            Plotly.relayout(plotDiv, {'xaxis.autorange': true});
+        }
+    }
 
     // Lower plot -> map: hover moves the map cursor (positionPoint picks the hovered point with [lat, lon]), zoom fits the map
     function attachLowerPlot(plotDiv, mapId, positionPoint) {
@@ -247,11 +279,11 @@
             if (!target || !(range || event['xaxis.autorange'])) {
                 return;  // E.g. the hover line (shapes)
             }
-            if (range) {
-                fitMapToDistance(target, Math.min(...range), Math.max(...range));
-            } else {
-                fitMapToDistance(target, null, null);
+            lowerRange = range ? [Math.min(...range), Math.max(...range)] : null;
+            if (!skipMapFit) {
+                fitMapToDistance(target, ...(lowerRange || [null, null]));
             }
+            skipMapFit = false;
             renderRiderPower(plotDiv, range ? [Math.min(...range), Math.max(...range)] : null);  // Only the rider power has a grid
             if (!plotDiv._aeroracleClimbZoom) {
                 document.querySelectorAll('.ao-climb-row.ao-selected').forEach((r) => r.classList.remove('ao-selected'));
@@ -268,6 +300,10 @@
                 setTimeout(() => attach(mapId, profileId, attemptsLeft - 1), 100);
             }
             return;
+        }
+        if (profileDiv.data !== profileDiv._aeroracleData) {  // New route (also called after zooming)
+            profileDiv._aeroracleData = profileDiv.data;
+            lowerRange = null;
         }
         addSummitIcon(mapDiv);
         styleMap(mapDiv);
@@ -301,8 +337,15 @@
                 }
             });
             mapDiv.on('plotly_unhover', () => moveProfileLine(null));
+            mapDiv.on('plotly_doubleclick', resetLowerPlots);
         }
     }
+
+    document.addEventListener('click', (event) => {  // Home button of the map
+        if (event.target.closest && event.target.closest('#route-map .modebar-btn[data-attr="reset"]')) {
+            resetLowerPlots();
+        }
+    });
 
     window.dash_clientside = Object.assign({}, window.dash_clientside);
     window.dash_clientside.aeroracle = Object.assign({}, window.dash_clientside.aeroracle, {
@@ -344,6 +387,7 @@
                         renderRiderPower(powerDiv, null);
                     }
                 }
+                syncLowerPlot(shown);  // Same stretch as the other view
                 if (window.aeroracleApplyPlotTheme) {
                     window.aeroracleApplyPlotTheme();
                 }
