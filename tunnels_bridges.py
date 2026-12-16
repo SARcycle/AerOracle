@@ -194,18 +194,34 @@ def print_data_version(message, file_location):
         file_date = datetime.datetime.fromtimestamp(os.path.getmtime(file_list[0]))
         print(f'\t- {message} (V{file_date.strftime("%Y.%m")})')
 
+MIN_TUNNEL_M = 100  # Shorter stretches (e.g. over an underpass) don't count as tunnel; elevation still corrected
+
+
+def drop_short_runs(mask, distance, min_m):
+    """Mask without runs of consecutive points shorter than min_m."""
+    edges = np.diff(np.r_[0, mask.astype(np.int8), 0])
+    starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1) - 1
+    mask = mask.copy()
+    for start, end in zip(starts, ends):
+        if distance[end] - distance[start] < min_m:
+            mask[start:end + 1] = False
+    return mask
+
+
 def tunnelheightcorrection(parameters, assets):
     mask, file_location = passage_mask(parameters, assets, 'tunnels')
     if mask is None or not mask.any():
         return assets
 
-    assets.track.set(in_tunnel=mask)  # E.g. for the sun and shade along the route (shade.py)
-    if parameters.tunnel_correction:
+    if parameters.tunnel_correction:  # Elevation: all tunnel stretches
         print_data_version('Adjusting Elevation of Tunnel Passages', file_location)
         interpolate_elevation(assets, ~mask)
 
+    long = drop_short_runs(mask, assets.track['distance_m'], MIN_TUNNEL_M)  # Statistics and shade: real tunnels only
+    assets.track.set(in_tunnel=long)  # E.g. for the sun and shade along the route (shade.py)
+
     # Length of the track segments with both ends within a tunnel
-    tunnel_passages = np.flatnonzero(mask)
+    tunnel_passages = np.flatnonzero(long)
     delta_distances = np.insert(np.diff(assets.track['distance_m']), 0, 0)
     consecutive = np.insert(np.diff(tunnel_passages), 0, 0) == 1
     setattr(assets, 'tunnel_distance', np.sum(delta_distances[tunnel_passages[consecutive]]) / 1000)
