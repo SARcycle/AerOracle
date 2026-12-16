@@ -1091,7 +1091,8 @@ def rail():
         ]),
         nerd_step(),
         html.Div([html.Button("↓", id='rail-down', className='ao-more', title="More options below", **{'aria-label': "More options below"}),
-                  dbc.Button("Analyze route", id='analyze', color='primary', className='ao-analyze'),
+                  dbc.Button([html.Span(className='spinner-border spinner-border-sm ao-busy'), html.Span("Analyze route", className='ao-idle'),
+                              html.Span("Analyzing…", className='ao-busy')], id='analyze', color='primary', className='ao-analyze'),
                   share_section()], className='ao-analyze-bar'),  # Always in view
     ], className='ao-rail', id='setup', **{'aria-label': 'Setup'})
 
@@ -1369,18 +1370,21 @@ def request_sample_from_rail(n_clicks):
 
 JOB_ID = re.compile(r'[a-z0-9]{6,40}')
 
-dash.clientside_callback(  # Start an analysis: new job id, show the progress panel, poll it
+dash.clientside_callback(  # Start an analysis: new job id, show the progress panel, poll it; one at a time
     """
-    function (nClicks, sampleRequest) {
+    function (nClicks, sampleRequest, running) {
+        if (running) {
+            return Array(5).fill(window.dash_clientside.no_update);
+        }
         const triggered = window.dash_clientside.callback_context.triggered;
         const example = triggered.length > 0 && triggered[0].prop_id.startsWith('sample-request');
         const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-        return [{id: id, example: example}, false, false, 'Starting the analysis'];
+        return [{id: id, example: example}, false, false, 'Starting the analysis', true];
     }
     """,
     Output('job', 'data'), Output('progress-poll', 'disabled', allow_duplicate=True), Output('progress', 'hidden', allow_duplicate=True),
-    Output('progress', 'children', allow_duplicate=True),
-    Input('analyze', 'n_clicks'), Input('sample-request', 'data'),
+    Output('progress', 'children', allow_duplicate=True), Output('analyze', 'disabled', allow_duplicate=True),
+    Input('analyze', 'n_clicks'), Input('sample-request', 'data'), State('analyze', 'disabled'),
     prevent_initial_call=True,
 )
 
@@ -1394,7 +1398,7 @@ def show_progress(n_intervals, job):
 @app.callback(
     Output('results', 'children'), Output('analysis-key', 'data'),
     Output('weather-on', 'value'), Output('start-date', 'date'), Output('start-time', 'value'), Output('climbs', 'value'),
-    Output('terrain-shadow', 'value'), Output('progress-poll', 'disabled'), Output('progress', 'hidden'),
+    Output('terrain-shadow', 'value'), Output('progress-poll', 'disabled'), Output('progress', 'hidden'), Output('analyze', 'disabled'),
     Input('job', 'data'),
     State('input-method', 'value'), State('upload', 'contents'), State('upload', 'filename'), State('url', 'value'),
     State('course-rename', 'value'), State('course-name', 'value'),
@@ -1407,10 +1411,10 @@ def show_progress(n_intervals, job):
 )
 def run_analysis(job, *inputs):
     if not job or not JOB_ID.fullmatch(str(job.get('id', ''))):
-        return (dash.no_update,) * 7 + (True, True)
+        return (dash.no_update,) * 7 + (True, True, False)
     PROGRESS.start(job['id'])
     try:
-        return analysis_outputs(bool(job.get('example')), *inputs) + (True, True)  # Done: stop polling, hide the progress panel
+        return analysis_outputs(bool(job.get('example')), *inputs) + (True, True, False)  # Done: stop polling, hide the progress panel, enable the button
     finally:
         PROGRESS.finish()
 

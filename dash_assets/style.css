@@ -114,6 +114,10 @@ h1, h2, h3, h4 { font-family: var(--ao-font-display); font-weight: 600; letter-s
 .ao-rr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
 .ao-link { background: none; border: 0; padding: 0; color: var(--ao-accent); font-size: 14px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; justify-self: start; }
 .ao-analyze { margin: 0; width: 100%; font-family: var(--ao-font-display); font-weight: 600; font-size: 20px; letter-spacing: .04em; }
+.ao-analyze { --bs-btn-disabled-bg: var(--ao-sunken); --bs-btn-disabled-border-color: var(--ao-line); --bs-btn-disabled-color: var(--ao-ink-3);
+               --bs-btn-disabled-opacity: 1; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ao-analyze .ao-busy, .ao-analyze:disabled .ao-idle { display: none; }  /* Running: "Analyzing…" with a spinner */
+.ao-analyze:disabled .ao-busy { display: inline-block; }
 .ao-rail .form-switch { margin: 0; min-height: 0; }
 .ao-rail .form-switch .form-label { margin-bottom: 0; }  /* Bootstrap: 8px below every label */
 

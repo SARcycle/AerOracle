@@ -559,6 +559,13 @@ def climb_detection(assets):
     # Index of the point closest to 200 m further along the track, for every point
     climb_start_distance_idx = nearest_index(distance, distance + climb_start_distance)
 
+    def add_climb(start, end):
+        """Climb from start to its highest point up to end, if high and long enough."""
+        top = start + int(np.argmax(altitude[start:end + 1]))
+        gain = np.sum(np.clip(np.diff(altitude[start:top + 1]), 0, None))
+        if gain >= min_height_diff and distance[top] - distance[start] >= min_length:
+            climbs.append((start, top))
+
     for i in range(1, len(distance)):
         diff = altitude[i] - altitude[i-1]
         if diff > 0:
@@ -572,20 +579,19 @@ def climb_detection(assets):
             total_climb += diff
             # Reset the descent counter
             descent = 0
-            last_climb_idx = i
         else:
             # We're descending
             descent += abs(diff)
             if descent > np.max([descent_tolerance, total_climb*.05]): # Allowing for bigger descents for long climbs
                 # The descent is too big, end the current climb
-                if climb_start is not None and total_climb >= min_height_diff and (distance[i-1] - distance[climb_start]) >= min_length:
-                    climbs.append((climb_start, last_climb_idx-1))
+                if climb_start is not None:
+                    add_climb(climb_start, i - 1)
                 climb_start = None
                 total_climb = 0
 
     # Check if there's a climb at the end
-    if climb_start is not None and total_climb >= min_height_diff and (distance[-1] - distance[climb_start]) >= min_length:
-        climbs.append((climb_start, len(distance)-1))
+    if climb_start is not None:
+        add_climb(climb_start, len(distance) - 1)
 
     for start, end in climbs:
         # Climb Score Idea (COTACOL formula: np.sum(gradient[start:end]**2 * distance[start:end]/1000))
@@ -596,7 +602,7 @@ def climb_detection(assets):
 
 def climb_summary(track) -> list[dict]:
     """
-    The climbs found by climb_detection(): start_km, top_km, top_m (highest point of the climb),
+    The climbs found by climb_detection(): start_km, top_km, top_m (summit cue),
     length_km and grade_pct (average gradient), in route order.
     """
     distance_km, elevation = track['distance_m'] / 1000, track['elevation_m']
@@ -607,8 +613,7 @@ def climb_summary(track) -> list[dict]:
         elif start is not None and cue['type'] == 'Summit' and cue['notes'].endswith('_KOM'):
             match = re.match(r'Climb: ([\d.]+) km @ (-?[\d.]+)%', start['notes'])
             begin_km = start['distance_m'] / 1000
-            within = (distance_km >= begin_km) & (distance_km <= cue['distance_m'] / 1000 + 0.5)
-            top = np.flatnonzero(within)[np.argmax(elevation[within])] if within.any() else int(np.argmin(np.abs(distance_km - cue['distance_m'] / 1000)))
+            top = int(np.argmin(np.abs(distance_km - cue['distance_m'] / 1000)))
             climbs.append(dict(start_km=float(begin_km), top_km=float(distance_km[top]), top_m=float(elevation[top]),
                                length_km=float(match.group(1)) if match else float(cue['distance_m'] / 1000 - begin_km),
                                grade_pct=float(match.group(2)) if match else float('nan')))
