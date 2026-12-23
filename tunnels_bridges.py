@@ -221,10 +221,8 @@ def tunnelheightcorrection(parameters, assets):
     assets.track.set(in_tunnel=long)  # E.g. for the sun and shade along the route (shade.py)
 
     # Length of the track segments with both ends within a tunnel
-    tunnel_passages = np.flatnonzero(long)
-    delta_distances = np.insert(np.diff(assets.track['distance_m']), 0, 0)
-    consecutive = np.insert(np.diff(tunnel_passages), 0, 0) == 1
-    setattr(assets, 'tunnel_distance', np.sum(delta_distances[tunnel_passages[consecutive]]) / 1000)
+    both_in = long[1:] & long[:-1]
+    setattr(assets, 'tunnel_distance', np.sum(np.diff(assets.track['distance_m'])[both_in]) / 1000)
 
     return assets
 
